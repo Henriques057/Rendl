@@ -65,6 +65,48 @@ def pesquisar_web(consulta: str, limite: int = 8) -> list[dict[str, str]]:
     return resultados
 
 
+FONTES_PEDIDOS = [
+    '"{n}" site:linkedin.com/posts',
+    '"{n}" site:facebook.com',
+    '"{n}" site:tiktok.com',
+    '"{n}" site:instagram.com',
+    '"{n}" site:youtube.com',
+    '"{n}" Angola OR Luanda',
+    '"procuro" OR "preciso de" OR "à procura de" {n}',
+]
+
+
+@agents.tool(annotations=agents.ToolAnnotations(read_only_hint=True))
+def pesquisar_pedidos(necessidade: str, limite: int = 10) -> list[dict[str, str]]:
+    """Pesquisa na internet, em tempo real, pessoas e empresas a PEDIR exatamente esse tipo de serviço (posts no LinkedIn e Facebook, vídeos no YouTube, fóruns, classificados e páginas de negócios). necessidade descreve o serviço como o cliente o pediria, ex.: 'website para o meu restaurante' ou 'design de logotipo'. Devolve título, link, resumo e fonte."""
+    limite = max(1, min(limite, 20))
+    necessidade = necessidade.strip()
+    if not necessidade:
+        raise agents.ToolError("Diz que serviço procurar (ex.: 'website para restaurante').")
+    vistos: set[str] = set()
+    resultados: list[dict[str, str]] = []
+    for modelo in FONTES_PEDIDOS:
+        consulta = modelo.format(n=necessidade)
+        try:
+            achados = pesquisar_web(consulta, limite=5)
+        except Exception:
+            continue
+        for achado in achados:
+            if achado["link"] in vistos:
+                continue
+            vistos.add(achado["link"])
+            dominio = urllib.parse.urlparse(achado["link"]).netloc
+            resultados.append({**achado, "fonte": dominio})
+            if len(resultados) >= limite:
+                return resultados
+    if not resultados:
+        raise agents.ToolError(
+            "Nenhum pedido público encontrado agora para essa necessidade. "
+            "Experimenta outra formulação ou usa pesquisar_web com termos diferentes."
+        )
+    return resultados
+
+
 @agents.tool(annotations=agents.ToolAnnotations(read_only_hint=True))
 def ver_pagina(url: str, maximo_caracteres: int = 3000) -> dict[str, str]:
     """Lê o conteúdo textual de uma página web para analisar uma empresa ou serviço antes da abordagem."""

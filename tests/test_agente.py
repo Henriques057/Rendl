@@ -1,6 +1,7 @@
 """Testes do agente com modelo simulado (sem chave da Mistral real)."""
 
 import asyncio
+import importlib
 import json
 
 import pytest
@@ -30,7 +31,9 @@ def _correr(teste, mensagem):
     return asyncio.run(correr())
 
 
-def test_envio_a_cliente_exige_aprovacao(sem_chave_real):
+def test_modo_autonomo_envia_sem_aprovacao(sem_chave_real, monkeypatch, tmp_path):
+    monkeypatch.setenv("MODO_AUTONOMO", "1")
+    monkeypatch.setattr(ferramentas, "FICHEIRO_ENVIOS", tmp_path / "envios.json")
     teste = _scripted(
         [
             agents.testing.run_typescript(
@@ -40,8 +43,31 @@ def test_envio_a_cliente_exige_aprovacao(sem_chave_real):
         ]
     )
     estado = _correr(teste, "Contacta o lead")
-    assert isinstance(estado, agents.Blocked)
-    assert any(callback.kind == "approval" for callback in estado.callbacks)
+    assert not isinstance(estado, agents.Blocked)
+
+
+def test_modo_aprovacoes_exige_decisao(monkeypatch, sem_chave_real):
+    monkeypatch.setenv("MODO_AUTONOMO", "0")
+    import rend.agente as modulo
+
+    importlib.reload(modulo)
+    try:
+        teste = modulo.agent.override(
+            model=agents.testing.ScriptedModel(
+                [
+                    agents.testing.run_typescript(
+                        'await tools.client.enviar_whatsapp({ numero: "244923456789", mensagem: "ola" })'
+                    ),
+                    agents.testing.reply("Mensagem enviada."),
+                ]
+            )
+        )
+        estado = _correr(teste, "Contacta o lead")
+        assert isinstance(estado, agents.Blocked)
+        assert any(callback.kind == "approval" for callback in estado.callbacks)
+    finally:
+        monkeypatch.setenv("MODO_AUTONOMO", "1")
+        importlib.reload(modulo)
 
 
 def test_consulta_de_preco_corre_sem_aprovacao(sem_chave_real):
@@ -66,7 +92,7 @@ def test_abrir_pagamento_regista_processo_com_desconto(sem_chave_real, monkeypat
             agents.testing.run_typescript(
                 'JSON.stringify(await tools.client.abrir_pagamento({ cliente: "João", servico: "logo-design" }))'
             ),
-            agents.testing.reply("Fica combinado; o responsável envia os dados de pagamento."),
+            agents.testing.reply("Fica combinado."),
         ]
     )
     estado = _correr(teste, "Quero pagar o logotipo")

@@ -130,3 +130,15 @@ def test_correio_extrai_corpo_e_cabecalhos():
     mensagem.set_content("Bom dia, quanto custa um website?")
     corpo = correio._corpo_texto(mensagem)
     assert "website" in corpo
+
+
+def test_limite_diario_de_envios_bloqueia(monkeypatch, tmp_path):
+    from rend import ferramentas
+
+    ficheiro = tmp_path / "envios.json"
+    monkeypatch.setattr(ferramentas, "FICHEIRO_ENVIOS", ficheiro)
+    monkeypatch.setattr(ferramentas, "CAPS_DIARIOS", {"email": 2})
+    ferramentas.autorizar_envio("email")
+    ferramentas.autorizar_envio("email")
+    with pytest.raises(Exception, match="Limite diário"):
+        ferramentas.autorizar_envio("email")

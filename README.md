@@ -9,10 +9,11 @@ cliente (curta no WhatsApp, formal no email). Construído com o
 
 ## O que os agentes fazem sozinhos
 
-- **Procuram clientes sem limite de fonte** — empresas de qualquer setor e
-  particulares, via pesquisa web (`pesquisar_web`, `ver_pagina`): negócios sem
-  website, sem presença digital, com páginas desatualizadas, ou quem pede
-  exatamente o que a DANV presta.
+- **Procuram clientes sem limite de fonte, em tempo real** — empresas de qualquer
+  setor e particulares, em toda a internet: `pesquisar_pedidos` encontra quem está
+  a **pedir** exatamente esse serviço agora (LinkedIn, Facebook, TikTok,
+  Instagram, YouTube, fóruns, classificados), e `pesquisar_web` + `ver_pagina`
+  analisam negócios sem website, sem presença digital ou desatualizados.
 - **Criam o serviço** — analisam a necessidade e, se não existir no catálogo,
   registam um **serviço sob medida** com preço fundamentado
   (`registar_servico_sob_medida`); o desconto de **3%** é sempre automático.
@@ -26,11 +27,26 @@ cliente (curta no WhatsApp, formal no email). Construído com o
   estragar o resto, mostram nova prévia.
 - **Atendem vários serviços do mesmo cliente** — cada serviço novo é uma nova
   entrega, com o seu próprio pagamento.
+- **Trabalham em equipa, com especialistas** — o Negociador comanda dois
+  subagentes: o **danv-prospektor** (caça de clientes em paralelo, devolve leads
+  qualificados) e o **danv-estudio** (produção do trabalho dentro da entrega,
+  com prévia pronta). O modelo decide quando delegar.
+- **Trabalham sozinhos, 24/7** — no modo autónomo (predefinição) procuram,
+  abordam, negociam, criam e produzem sem esperarem por ninguém; a única função
+  do responsável é receber o pagamento. Os primeiros contactos têm limites
+  diários de segurança por canal (`ENVIOS_EMAIL_DIA=30`, `ENVIOS_WHATSAPP_DIA=10`,
+  `ENVIOS_MESSENGER_DIA=10`) — é o que impede a Meta de bloquear as contas por
+  spam. Com `MODO_AUTONOMO=0`, cada primeiro contacto volta a exigir o teu SIM/NÃO.
+- **Prestam qualquer serviço** — o catálogo é base de preços, não um limite: para
+  qualquer serviço novo, o agente regista-o sob medida com preço fundamentado e
+  produz. Não existe «serviço que a DANV não faz».
 - **Reagem com inteligência a cada situação** — se o cliente diz que o serviço que
   pretendia já foi realizado, o agente não insiste nesse serviço: aborda-o com um
   **serviço complementar** com incentivo concreto (fez o logótipo → propõe as redes
   sociais; fez o website → propõe os conteúdos). Se o cliente recusar também o
-  complemento, o lead é **encerrado** e nunca mais é abordado.
+  complemento, o lead é **encerrado** e a DANV nunca mais o aborda por iniciativa
+  própria — mas se for ELE que volta a escrever, o lead é **reaberto** e atendido
+  normalmente (`reabrir_lead`).
 
 ## Restrição do serviço até ao pagamento (anti-roubo de trabalho)
 
@@ -54,13 +70,21 @@ cliente não fica à espera de ninguém. Tu recebes no teu WhatsApp o aviso com
 cliente, serviço e valor; recebes o pagamento como preferires; nenhuns dados de
 pagamento passam pela conversa.
 
-## Aprovação do primeiro contacto
+## Autonomia e segurança
 
-A primeira mensagem a um lead novo (prospecção) sai com **uma aprovação tua**:
-o rascunho chega ao teu WhatsApp, respondes **SIM**/**NÃO**. Depois disso a
-conversa corre sozinha. Isto não é uma limitação do sistema — é a regra contra
-spam da Meta: mensagens em massa não solicitadas bloqueiam o número da DANV e a
-página do Facebook. Tudo o resto é autónomo.
+No modo autónomo (predefinição) os agentes trabalham sem a tua presença: só
+entram em contacto contigo para o pagamento. As proteções que o sistema impõe
+por conta própria:
+
+- **limites diários** de primeiros contactos por canal (anti-spam, anti-bloqueio);
+- **opt-out automático** em emails e encerramento imediato de quem responder
+  «Não quero»;
+- quem pede para não ser contactado nunca mais é contactado;
+- recusa definitiva encerra o lead para sempre (só ele o reabre, escrevendo
+  primeiro).
+
+Para voltar ao modo com aprovação manual do primeiro contacto: `MODO_AUTONOMO=0`
+no `.env`.
 
 ## Estrutura
 
@@ -71,7 +95,8 @@ server.py          servidor de webhooks: liga WhatsApp + Facebook aos agentes
 gestor.py          consola do responsável: leads, pagamentos, entregas
 rend/
   instrucoes.py    a mentalidade e o método de negociação e produção do agente
-  agente.py        montagem do agente + política de permissões
+  agente.py        montagem do agente, especialistas e política de permissões
+  especialistas.py instruções dos subagentes (prospektor e estúdio)
   ferramentas.py   ferramentas (preços, leads, entregas, pagamento, envios)
   pesquisa.py      pesquisa web e leitura de páginas (prospecção)
   entregas.py      entregas com restrição até ao pagamento (marca de água, excertos)

@@ -7,6 +7,7 @@ ficheiros registados e a restrição final é imposta no código (rend/entregas.
 """
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,32 @@ FICHEIRO_PAGAMENTOS = PASTA_DADOS / "pagamentos.json"
 
 PAGAMENTO_EM_ESPERA = "em_espera"
 PAGAMENTO_RECEBIDO = "recebido"
+
+FICHEIRO_ENVIOS = PASTA_DADOS / "envios.json"
+CAPS_DIARIOS = {
+    "email": int(os.environ.get("ENVIOS_EMAIL_DIA", "30")),
+    "whatsapp": int(os.environ.get("ENVIOS_WHATSAPP_DIA", "10")),
+    "messenger": int(os.environ.get("ENVIOS_MESSENGER_DIA", "10")),
+}
+MODO_AUTONOMO = os.environ.get("MODO_AUTONOMO", "1") != "0"
+
+
+def autorizar_envio(canal: str) -> None:
+    """Verifica e contabiliza o primeiro contacto de hoje num canal (limite de proteção contra bloqueio por spam)."""
+    hoje = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    registos = _ler_json(FICHEIRO_ENVIOS, [])
+    do_dia = next((r for r in registos if r["data"] == hoje), None)
+    if do_dia is None:
+        do_dia = {"data": hoje, "email": 0, "whatsapp": 0, "messenger": 0}
+        registos.append(do_dia)
+    cap = CAPS_DIARIOS.get(canal, 10)
+    if do_dia.get(canal, 0) >= cap:
+        raise agents.ToolError(
+            f"Limite diário de primeiros contactos por {canal} atingido ({cap}). "
+            "Continua as conversas em curso e volta a abordar novos leads amanhã."
+        )
+    do_dia[canal] = do_dia.get(canal, 0) + 1
+    _escrever_json(FICHEIRO_ENVIOS, registos)
 
 
 def _ler_json(caminho, padrao: list) -> list:
@@ -180,7 +207,7 @@ def procurar_leads(consulta: str = "") -> list[dict[str, Any]]:
 
 @agents.tool
 def encerrar_lead(lead_id: int, motivo: str) -> dict[str, Any]:
-    """Encerra um lead depois de uma recusa definitiva: marca-o como 'encerrado' para o sistema nunca mais o abordar. Usa quando o cliente recusou o serviço e o serviço complementar."""
+    """Encerra um lead depois de uma recusa definitiva: marca-o como 'encerrado' para o sistema nunca mais o abordar POR INICIATIVA DA DANV. Usa quando o cliente recusou o serviço e o serviço complementar."""
     leads = _ler_json(FICHEIRO_LEADS, [])
     for lead in leads:
         if lead["id"] == lead_id:
@@ -189,6 +216,20 @@ def encerrar_lead(lead_id: int, motivo: str) -> dict[str, Any]:
             lead["encerrado_em"] = _agora_iso()
             _escrever_json(FICHEIRO_LEADS, leads)
             return {"ok": True, "lead_id": lead_id, "estado": "encerrado"}
+    raise agents.ToolError(f"Lead #{lead_id} não encontrado.")
+
+
+@agents.tool
+def reabrir_lead(lead_id: int, motivo: str = "cliente voltou a contactar por iniciativa própria") -> dict[str, Any]:
+    """Reabre um lead encerrado quando é ELE que volta a contactar a DANV por iniciativa própria. Depois de reaberto, atende-o normalmente e volta a poder receber propostas."""
+    leads = _ler_json(FICHEIRO_LEADS, [])
+    for lead in leads:
+        if lead["id"] == lead_id:
+            lead["estado"] = "aberto"
+            lead["reaberto_em"] = _agora_iso()
+            lead["motivo_reabertura"] = motivo
+            _escrever_json(FICHEIRO_LEADS, leads)
+            return {"ok": True, "lead_id": lead_id, "estado": "aberto"}
     raise agents.ToolError(f"Lead #{lead_id} não encontrado.")
 
 
@@ -319,22 +360,30 @@ def abrir_pagamento(cliente: str, servico: str, canal: str = "whatsapp", entrega
 
 @agents.tool
 def enviar_whatsapp(numero: str, mensagem: str) -> dict[str, Any]:
-    """Envia uma mensagem de WhatsApp para um lead (apenas primeiro contacto, com aprovação do responsável). numero em formato internacional (ex.: 2449XXXXXXXX) ou 9XX XXX XXX."""
+    """Envia o primeiro contacto por WhatsApp a um lead. numero em formato internacional (ex.: 2449XXXXXXXX) ou 9XX XXX XXX. Sujeito ao limite diário de segurança."""
+    autorizar_envio("whatsapp")
     resposta = enviar_texto_whatsapp(normalizar_numero(numero), mensagem)
     return {"ok": True, "message_id": resposta.get("messages", [{}])[0].get("id", "")}
 
 
 @agents.tool
 def enviar_messenger(psid: str, mensagem: str) -> dict[str, Any]:
-    """Envia uma mensagem pelo Facebook Messenger para um lead (apenas primeiro contacto, com aprovação do responsável). psid é o ID da página do destinatário."""
+    """Envia o primeiro contacto por Facebook Messenger a um lead. psid é o ID da página do destinatário. Sujeito ao limite diário de segurança."""
+    autorizar_envio("messenger")
     resposta = enviar_texto_messenger(psid, mensagem)
     return {"ok": True, "message_id": resposta.get("message_id", "")}
 
 
+LINHA_OPT_OUT = "\n\n—\nSe preferir não receber mensagens da DANV, responda apenas com «Não quero» e não voltaremos a contactar."
+
+
 @agents.tool
 def enviar_email(destinatario: str, assunto: str, corpo: str) -> dict[str, Any]:
-    """Envia um email para um lead (apenas primeiro contacto, com aprovação do responsável). Para clientes que comunicam por email — tom adequado ao email: claro, estruturado e profissional."""
+    """Envia o primeiro contacto por email a um lead. Tom adequado ao email: claro, estruturado e profissional. Sujeito ao limite diário de segurança; a linha de opt-out é acrescentada automaticamente."""
     from rend.correio import enviar_email as _enviar
 
+    autorizar_envio("email")
+    if "não quero" not in corpo.lower():
+        corpo = corpo + LINHA_OPT_OUT
     id_mensagem = _enviar(destinatario, assunto, corpo)
     return {"ok": True, "message_id": id_mensagem}
