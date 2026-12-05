@@ -5,6 +5,8 @@ Ferramentas só de leitura: servem para encontrar empresas e pessoas que
 precisam dos serviços da DANV e para analisar o contexto de cada cliente.
 """
 
+import base64
+import html as _html
 import re
 import urllib.parse
 import urllib.request
@@ -23,11 +25,20 @@ def _pedido(url: str, dados: dict | None = None) -> str:
 
 
 def _desembrulhar_link(href: str) -> str:
+    href = _html.unescape(href)
     if "uddg=" in href:
         query = urllib.parse.urlparse(href).query
         parametros = urllib.parse.parse_qs(query)
         if "uddg" in parametros:
             return parametros["uddg"][0]
+    if "/ck/a" in href:
+        correspondencia = re.search(r"[?&]u=a1([^&]+)", href)
+        if correspondencia:
+            codificado = correspondencia.group(1).replace("-", "+").replace("_", "/")
+            try:
+                return base64.b64decode(codificado + "=" * (-len(codificado) % 4)).decode("utf-8", "replace")
+            except Exception:
+                return href
     if href.startswith("//"):
         return "https:" + href
     return href
@@ -38,31 +49,64 @@ def _limpar(texto: str) -> str:
     return re.sub(r"\s+", " ", texto).strip()
 
 
-@agents.tool(annotations=agents.ToolAnnotations(read_only_hint=True))
-def pesquisar_web(consulta: str, limite: int = 8) -> list[dict[str, str]]:
-    """Pesquisa na web resultados para uma consulta (prospecção de clientes, análise de empresas, referências de mercado). Devolve títulos, links e resumos."""
-    limite = max(1, min(limite, 15))
-    try:
-        html = _pedido("https://html.duckduckgo.com/html/", {"q": consulta})
-    except Exception as erro:
-        raise agents.ToolError(f"A pesquisa web falhou: {erro}") from erro
-    resultados = []
+def _resultados_duckduckgo(consulta: str, limite: int) -> list[dict[str, str]]:
+    html = _pedido("https://html.duckduckgo.com/html/", {"q": consulta})
     padrao = re.compile(
         r'<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?'
         r'(?:class="result__snippet"[^>]*>(.*?)</a>)?',
         re.DOTALL,
     )
+    return _recolher(padrao, html, limite, 3)
+
+
+def _resultados_duckduckgo_lite(consulta: str, limite: int) -> list[dict[str, str]]:
+    html = _pedido("https://lite.duckduckgo.com/lite/", {"q": consulta})
+    padrao = re.compile(
+        r"<a[^>]+href=\"([^\"]+)\"[^>]*class='result-link'[^>]*>(.*?)</a>"
+        r"(?:.*?class='result-snippet'>(.*?)</td>)?",
+        re.DOTALL,
+    )
+    return _recolher(padrao, html, limite, 3)
+
+
+def _resultados_bing(consulta: str, limite: int) -> list[dict[str, str]]:
+    html = _pedido("https://www.bing.com/search", {"q": consulta, "cc": "AO", "mkt": "pt-PT"})
+    padrao = re.compile(
+        r'<h2[^>]*><a[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+        re.DOTALL,
+    )
+    return _recolher(padrao, html, limite, None)
+
+
+def _recolher(padrao, html: str, limite: int, grupo_resumo: int | None) -> list[dict[str, str]]:
+    resultados = []
     for correspondencia in padrao.finditer(html):
         link = _desembrulhar_link(correspondencia.group(1))
         titulo = _limpar(correspondencia.group(2))
-        resumo = _limpar(correspondencia.group(3) or "")
+        resumo = _limpar(correspondencia.group(grupo_resumo) or "") if grupo_resumo else ""
         if titulo and link:
             resultados.append({"titulo": titulo, "link": link, "resumo": resumo})
         if len(resultados) >= limite:
             break
-    if not resultados:
-        raise agents.ToolError("A pesquisa não devolveu resultados. Reformula a consulta.")
     return resultados
+
+
+@agents.tool(annotations=agents.ToolAnnotations(read_only_hint=True))
+def pesquisar_web(consulta: str, limite: int = 8) -> list[dict[str, str]]:
+    """Pesquisa na web resultados para uma consulta (prospecção de clientes, análise de empresas, referências de mercado). Devolve títulos, links e resumos."""
+    limite = max(1, min(limite, 15))
+    falhas = []
+    for motor in (_resultados_duckduckgo, _resultados_duckduckgo_lite, _resultados_bing):
+        try:
+            resultados = motor(consulta, limite)
+        except Exception as erro:
+            falhas.append(str(erro))
+            continue
+        if resultados:
+            return resultados
+    if falhas:
+        raise agents.ToolError(f"A pesquisa web falhou: {'; '.join(falhas)}")
+    raise agents.ToolError("A pesquisa não devolveu resultados. Reformula a consulta.")
 
 
 FONTES_PEDIDOS = [

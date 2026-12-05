@@ -47,7 +47,7 @@ ASSUNTOS: dict[str, str] = {}
 APROVACOES_PENDENTES: list[dict] = []
 MENSAGENS_VISTAS: set[str] = set()
 
-LOOP: asyncio.EventLoop | None = None
+LOOP: asyncio.AbstractEventLoop | None = None
 
 
 def carregar_env(caminho: str = ".env") -> None:
