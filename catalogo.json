@@ -1,0 +1,45 @@
+{
+  "_nota": "Edita este ficheiro para mudar os servicos e precos da agencia. Precos em Kwanzas (Kz). O sistema aplica automaticamente o desconto de 3% sobre o preco de referencia. 'unidade' descreve como o servico e cobrado.",
+  "servicos": [
+    {
+      "id": "criacao-website",
+      "nome": "Criacao de website",
+      "preco_referencia_kz": 250000,
+      "unidade": "por website",
+      "prazo_dias": 14,
+      "inclui": ["design responsivo", "ate 5 paginas", "formulario de contacto", "publicacao no dominio do cliente"]
+    },
+    {
+      "id": "logo-design",
+      "nome": "Design de logotipo",
+      "preco_referencia_kz": 45000,
+      "unidade": "por logotipo",
+      "prazo_dias": 5,
+      "inclui": ["3 propostas iniciais", "2 rondas de ajustes", "ficheiros finais em PNG, JPG e PDF"]
+    },
+    {
+      "id": "gestao-redes-sociais",
+      "nome": "Gestao de redes sociais",
+      "preco_referencia_kz": 120000,
+      "unidade": "por mes",
+      "prazo_dias": 30,
+      "inclui": ["12 publicacoes por mes", "stories semanais", "relatorio mensal de resultados"]
+    },
+    {
+      "id": "redacao-traducao",
+      "nome": "Redacao e traducao",
+      "preco_referencia_kz": 8000,
+      "unidade": "por pagina",
+      "prazo_dias": 3,
+      "inclui": ["revisao incluida", "entrega em PDF ou Word"]
+    },
+    {
+      "id": "consultoria-digital",
+      "nome": "Consultoria digital",
+      "preco_referencia_kz": 35000,
+      "unidade": "por sessao",
+      "prazo_dias": 2,
+      "inclui": ["sessao de 90 minutos", "plano de accao escrito", "seguimento por WhatsApp durante 7 dias"]
+    }
+  ]
+}
